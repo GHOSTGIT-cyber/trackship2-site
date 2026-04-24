@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🛰️ Surveillance des navires - Seine</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="assets/style.css" />
+    <style>
+        /* Styles pour le dashboard de logs - VERSION GRANDE */
+        #logDashboard {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 40vh;  /* ✅ CHANGÉ DE 60vh À 40vh */
+            background: rgba(0, 0, 0, 0.98);
+            color: #00ff00;
+            border-top: 3px solid #00ff00;
+            padding: 0;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            z-index: 10000;
+            box-shadow: 0 -5px 30px rgba(0, 255, 0, 0.4);
+            display: none;
+            flex-direction: column;
+        }
+
+        #logDashboard.visible {
+            display: flex;
+        }
+
+        #logDashboard .log-header {
+            background: linear-gradient(135deg, #001a00 0%, #003300 100%);
+            padding: 15px 20px;
+            border-bottom: 2px solid #00ff00;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        #logDashboard h3 {
+            margin: 0;
+            color: #00ff00;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #logContent {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px 20px;
+            scroll-behavior: smooth;
+        }
+
+        /* Empêcher le scroll automatique vers le haut */
+        #logContent::-webkit-scrollbar {
+            width: 12px;
+        }
+
+        #logContent::-webkit-scrollbar-track {
+            background: rgba(0, 50, 0, 0.3);
+        }
+
+        #logContent::-webkit-scrollbar-thumb {
+            background: #00ff00;
+            border-radius: 6px;
+        }
+
+        #logContent::-webkit-scrollbar-thumb:hover {
+            background: #00cc00;
+        }
+
+        .log-entry {
+            margin-bottom: 12px;
+            padding: 10px 12px;
+            background: rgba(0, 100, 0, 0.15);
+            border-left: 4px solid #00ff00;
+            border-radius: 4px;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .log-entry.error {
+            border-left-color: #ff0000;
+            color: #ff6666;
+            background: rgba(100, 0, 0, 0.15);
+        }
+
+        .log-entry.warning {
+            border-left-color: #ff9800;
+            color: #ffcc66;
+            background: rgba(100, 50, 0, 0.15);
+        }
+
+        .log-entry.success {
+            border-left-color: #00ff00;
+            color: #00ff00;
+        }
+
+        .log-timestamp {
+            color: #666;
+            font-size: 10px;
+            margin-right: 8px;
+        }
+
+        .log-message {
+            display: inline;
+            font-weight: bold;
+        }
+
+        .log-data {
+            margin-top: 8px;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 4px;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-size: 11px;
+            border: 1px solid rgba(0, 255, 0, 0.2);
+        }
+
+        .log-data::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .log-data::-webkit-scrollbar-thumb {
+            background: #00ff00;
+            border-radius: 3px;
+        }
+
+        .btn-toggle-logs {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, #00ff00 0%, #00aa00 100%);
+            color: #000;
+            border: none;
+            padding: 15px 25px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            z-index: 10001;
+            box-shadow: 0 4px 15px rgba(0, 255, 0, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .btn-toggle-logs:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0, 255, 0, 0.6);
+        }
+
+        .btn-toggle-logs.active {
+            background: linear-gradient(135deg, #ff0000 0%, #cc0000 100%);
+            color: white;
+        }
+
+        .log-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .btn-clear-logs {
+            background: #ff4444;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: bold;
+            transition: all 0.2s ease;
+        }
+
+        .btn-clear-logs:hover {
+            background: #ff0000;
+            transform: scale(1.05);
+        }
+
+        .btn-pause-logs {
+            background: #ff9800;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: bold;
+            transition: all 0.2s ease;
+        }
+
+        .btn-pause-logs:hover {
+            background: #ff6600;
+            transform: scale(1.05);
+        }
+
+        .btn-pause-logs.paused {
+            background: #4CAF50;
+        }
+
+        .navire-details-full {
+            margin-top: 5px;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.1);
+            border-radius: 4px;
+            font-size: 10px;
+            max-height: 100px;
+            overflow-y: auto;
+        }
+
+        /* Badge pour nombre de logs */
+        .log-count-badge {
+            display: inline-block;
+            background: #ff0000;
+            color: white;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-left: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        .log-stats {
+            font-size: 11px;
+            color: #999;
+            margin-left: 15px;
+        }
+
+        /* Adapter le reste de la page quand logs ouverts */
+        body.logs-open .container {
+            margin-bottom: 60vh;
+        }
+
+        /* Responsive pour petits écrans */
+        @media (max-height: 800px) {
+            #logDashboard {
+                height: 50vh;
+            }
+        }
+
+        @media (max-height: 600px) {
+            #logDashboard {
+                height: 40vh;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Badge Hostinger -->
+    <div class="hostinger-badge">🚀 Powered by Ghost</div>
+    
+    <!-- Bouton toggle logs -->
+    <button class="btn-toggle-logs" onclick="toggleLogDashboard()" id="btnToggleLogs">
+        📊 Ouvrir Logs API <span id="logCountBadge" class="log-count-badge" style="display:none;">0</span>
+    </button>
+
+    <!-- Dashboard de logs - GRANDE VERSION -->
+    <div id="logDashboard">
+        <div class="log-header">
+            <h3>
+                📡 Console Logs API - Temps Réel
+            </h3>
+            <div class="log-controls">
+                <button class="btn-pause-logs" onclick="togglePauseLogs()" id="btnPauseLogs">⏸️ Pause</button>
+                <button class="btn-clear-logs" onclick="clearLogs()">🗑️ Vider</button>
+            </div>
+        </div>
+        <div id="logContent"></div>
+    </div>
+    
+    <!-- Compteur de rafraîchissement -->
+    <div id="compteurRefresh" class="compteur-refresh" style="display: none;">
+        <div>Actualisation dans <span id="tempsRestant">10</span>s</div>
+        <div id="modeActualisation" style="font-size: 12px; opacity: 0.8;">Mode: Normal</div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>🛰️ Surveillance des navires en mouvement Foil in Paris</h1>
+            <p> • surveillance automatique avec alertes de proximité • Suivi temps réel zone rouge • </p>
+        </div>
+
+        <div class="controls">
+            <div class="form-group">
+                <div>
+                    <label for="token">🔑 Token d'accès</label>
+                    <input type="text" id="token" placeholder="Votre token d'accès">
+                </div>
+                <div>
+                    <label for="rayon">📏 Rayon (km)</label>
+                    <input type="number" id="rayon" value="3" min="1" max="50">
+                </div>
+                <div>
+                    <label for="filtreNavires">🚢 Type de navires</label>
+                    <select id="filtreNavires">
+                        <option value="tous">Tous les navires</option>
+                        <option value="mouvement">En mouvement uniquement</option>
+                        <option value="arret">À l'arrêt uniquement</option>
+                    </select>
+                </div>
+                <div>
+                    <button class="btn" id="btnSurveillance" onclick="demarrerSurveillance()">🔍 Démarrer la surveillance</button>
+                </div>
+            </div>
+            
+            <!-- Indicateur de statut -->
+            <div id="statusIndicator" class="status-indicator" style="display: none;">
+                <span id="statusText">Prêt</span>
+            </div>
+        </div>
+
+        <div class="content">
+            <div class="map-container">
+                <div id="map"></div>
+            </div>
+            
+            <div class="sidebar">
+                <div class="stats">
+                    <h3>📊 Statistiques</h3>
+                    <div class="stat-item">
+                        <span class="stat-label">Navires détectés</span>
+                        <span class="stat-value" id="totalNavires">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">🟢 Zone d'approche (3km)</span>
+                        <span class="stat-value" id="naviresApproche">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">🟠 Zone vigilance (2km)</span>
+                        <span class="stat-value" id="naviresVigilance">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">🔴 Zone alerte (1km)</span>
+                        <span class="stat-value" id="naviresAlerte">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">🎯 Trackés en temps réel</span>
+                        <span class="stat-value" id="naviresTrackes">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">📋 Navires numérotés</span>
+                        <span class="stat-value" id="naviresNumerotes">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Dernière MAJ</span>
+                        <span class="stat-value" id="derniereMaj">Jamais</span>
+                    </div>
+                </div>
+
+                <!-- Panneau d'attention intégré dans la sidebar -->
+                <div id="panneauAttentionSidebar" class="panneau-attention-sidebar" style="display: none;">
+                    <div class="panneau-titre">
+                        <span>🟠</span>
+                        <strong>NAVIRES EN MOUVEMENT - ZONE 2KM</strong>
+                    </div>
+                    <div id="contenuPanneauAttention"></div>
+                </div>
+
+                <div class="navires-list">
+                    <h3>🚢 Navires surveillés</h3>
+                    <div id="listeNavires" class="loading">
+                        Cliquez sur "Démarrer la surveillance" pour commencer...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // ===== SYSTÈME DE LOGS AMÉLIORÉ =====
+        let logsAPI = [];
+        let logDashboardVisible = false;
+        let logsPaused = false;
+        let scrollPosition = 0;
+
+        function addLog(type, message, data = null) {
+            const timestamp = new Date().toLocaleTimeString('fr-FR', { hour12: false, fractionalSecondDigits: 3 });
+            const log = {
+                type,
+                message,
+                data,
+                timestamp
+            };
+            
+            logsAPI.unshift(log); // Ajouter au début
+            if (logsAPI.length > 200) { // Garder max 200 logs
+                logsAPI.pop();
+            }
+            
+            // Ne pas update si en pause
+            if (!logsPaused) {
+                updateLogDashboard();
+            }
+            updateLogBadge();
+            
+            // Log aussi dans la console
+            const consoleMethod = type === 'error' ? 'error' : type === 'warning' ? 'warn' : 'log';
+            console[consoleMethod](`[${timestamp}] ${message}`, data || '');
+        }
+
+        function updateLogDashboard() {
+            const logContent = document.getElementById('logContent');
+            
+            // Sauvegarder la position de scroll AVANT la mise à jour
+            const wasScrolledToBottom = logContent.scrollHeight - logContent.scrollTop <= logContent.clientHeight + 50;
+            
+            logContent.innerHTML = logsAPI.map(log => {
+                const dataHtml = log.data ? 
+                    `<div class="log-data">${JSON.stringify(log.data, null, 2)}</div>` : '';
+                
+                return `
+                    <div class="log-entry ${log.type}">
+                        <div>
+                            <span class="log-timestamp">[${log.timestamp}]</span>
+                            <span class="log-message">${log.message}</span>
+                        </div>
+                        ${dataHtml}
+                    </div>
+                `;
+            }).join('');
+            
+            // Garder le scroll en bas SEULEMENT si l'utilisateur était déjà en bas
+            if (logDashboardVisible && wasScrolledToBottom && !logsPaused) {
+                setTimeout(() => {
+                    logContent.scrollTop = logContent.scrollHeight;
+                }, 50);
+            }
+        }
+
+        function updateLogBadge() {
+            const badge = document.getElementById('logCountBadge');
+            const errorCount = logsAPI.filter(l => l.type === 'error').length;
+            
+            if (errorCount > 0) {
+                badge.textContent = errorCount;
+                badge.style.display = 'inline-block';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        function toggleLogDashboard() {
+            logDashboardVisible = !logDashboardVisible;
+            const dashboard = document.getElementById('logDashboard');
+            const btnToggle = document.getElementById('btnToggleLogs');
+            
+            dashboard.classList.toggle('visible');
+            btnToggle.classList.toggle('active');
+            
+            // Adapter le body
+            if (logDashboardVisible) {
+                document.body.classList.add('logs-open');
+                btnToggle.innerHTML = '❌ Fermer Logs <span id="logCountBadge" class="log-count-badge" style="display:none;">0</span>';
+                updateLogBadge();
+                
+                // Scroll to bottom when opening
+                const logContent = document.getElementById('logContent');
+                setTimeout(() => {
+                    logContent.scrollTop = logContent.scrollHeight;
+                }, 100);
+                
+                addLog('success', '📊 Console de logs ouverte - Pause disponible pour lire sans interruption');
+            } else {
+                document.body.classList.remove('logs-open');
+                btnToggle.innerHTML = '📊 Ouvrir Logs API <span id="logCountBadge" class="log-count-badge" style="display:none;">0</span>';
+                updateLogBadge();
+            }
+        }
+
+        function togglePauseLogs() {
+            logsPaused = !logsPaused;
+            const btnPause = document.getElementById('btnPauseLogs');
+            
+            if (logsPaused) {
+                btnPause.textContent = '▶️ Reprendre';
+                btnPause.classList.add('paused');
+                addLog('warning', '⏸️ Logs en pause - Les nouveaux logs sont enregistrés mais pas affichés');
+            } else {
+                btnPause.textContent = '⏸️ Pause';
+                btnPause.classList.remove('paused');
+                updateLogDashboard(); // Refresh pour voir les logs manqués
+                addLog('success', '▶️ Logs repris');
+            }
+        }
+
+        function clearLogs() {
+            logsAPI = [];
+            updateLogDashboard();
+            updateLogBadge();
+            addLog('success', '🗑️ Logs effacés');
+        }
+
+        // Configuration de la base de surveillance - VERROUILLÉE CÔTÉ BACKEND
+        const BASE_COORDS = {
+            lat: 48.853229,
+            lon: 2.225328
+        };
+
+        // Zones de surveillance (en mètres)
+        const ZONES_BASE = {
+            ALERTE: 1000,       // 1km - zone d'alerte (rouge)
+            VIGILANCE: 2000,    // 2km - zone de vigilance (orange)
+            APPROCHE: 3000      // 3km - zone d'approche (vert)
+        };
+
+        // Constantes améliorées
+        const REFRESH_NORMAL = 10; // 10 secondes en mode normal
+        const REFRESH_ALERTE = 2;  // 2 secondes si navires en zone rouge
+
+        // Variables globales
+        let map;
+        let navires = [];
+        let markers = [];
+        let cercles = [];
+        let baseMarker;
+        let surveillanceActive = false;
+        let intervalleRefresh;
+        let intervalleCompteur;
+        let tempsRestant = REFRESH_NORMAL;
+        let naviresEnAlerte = new Set();
+        let naviresTrackes = new Map();
+        let coordsActuelles = {...BASE_COORDS};
+        let modeActualisation = 'normal';
+
+        // ===== SYSTÈME DE NUMÉROTATION SIMPLIFIÉ =====
+        let naviresNumerotes = new Map(); // (trackID/MMSI) -> {numero, dateAttribution}
+        let prochainNumero = 1;
+        let derniereReinitialisation = null;
+
+        function initialiserNumerotation() {
+            const aujourdhui = new Date().toDateString();
+            const donneesStockees = localStorage.getItem('trackship_compteur');
+            
+            if (donneesStockees) {
+                try {
+                    const donnees = JSON.parse(donneesStockees);
+                    if (donnees.date === aujourdhui) {
+                        prochainNumero = donnees.prochainNumero || 1;
+                        derniereReinitialisation = donnees.date;
+                        addLog('success', `📋 Compteur journalier restauré: prochain #${prochainNumero}`);
+                    } else {
+                        addLog('warning', '📅 Nouvelle journée, reset compteur');
+                        reinitialiserNumerotation();
+                    }
+                } catch (e) {
+                    addLog('error', '⚠️ Erreur restauration compteur', e);
+                    reinitialiserNumerotation();
+                }
+            } else {
+                reinitialiserNumerotation();
+            }
+            
+            naviresNumerotes.clear();
+        }
+
+        function reinitialiserNumerotation() {
+            naviresNumerotes.clear();
+            prochainNumero = 1;
+            derniereReinitialisation = new Date().toDateString();
+            sauvegarderCompteur();
+        }
+
+        function sauvegarderCompteur() {
+            try {
+                const donnees = {
+                    date: derniereReinitialisation,
+                    prochainNumero: prochainNumero
+                };
+                localStorage.setItem('trackship_compteur', JSON.stringify(donnees));
+            } catch (e) {
+                addLog('error', '⚠️ Erreur sauvegarde compteur', e);
+            }
+        }
+
+        // ===== RÈGLES SIMPLIFIÉES =====
+        // RÈGLE : TOUT navire en mouvement qui approche est conforme et numéroté
+        function estEnMouvement(navire) {
+            const vitesse = parseFloat(navire.speed) || 0;
+            return vitesse > 0.5;
+        }
+
+        function attribuerNumero(navire) {
+            const aujourdhui = new Date().toDateString();
+            if (derniereReinitialisation !== aujourdhui) {
+                reinitialiserNumerotation();
+            }
+
+            const identifiant = (navire.trackId || navire.mmsi)?.toString();
+            if (!identifiant) return null;
+
+            if (!estEnMouvement(navire)) {
+                return null;
+            }
+
+            if (naviresNumerotes.has(identifiant)) {
+                return naviresNumerotes.get(identifiant).numero;
+            }
+
+            const distance = calculerDistance(
+                coordsActuelles.lat, coordsActuelles.lon,
+                navire.latitude, navire.longitude
+            );
+
+            const rayonSaisi = parseFloat(document.getElementById('rayon').value) || 3;
+            let rayonZoneVerte = ZONES_BASE.APPROCHE;
+            if (rayonSaisi > 3) {
+                rayonZoneVerte = ZONES_BASE.APPROCHE * (rayonSaisi / 3);
+            }
+
+            if (distance <= rayonZoneVerte) {
+                const nouveauNumero = prochainNumero;
+                naviresNumerotes.set(identifiant, {
+                    numero: nouveauNumero,
+                    dateAttribution: new Date().toISOString()
+                });
+                
+                prochainNumero++;
+                sauvegarderCompteur();
+                addLog('success', `🏷️ #${nouveauNumero} attribué à "${navire.shipName}" (${identifiant})`);
+                return nouveauNumero;
+            }
+
+            return null;
+        }
+
+        function numerotationInitiale(tousLesNavires) {
+            const rayonSaisi = parseFloat(document.getElementById('rayon').value) || 3;
+            let rayonZoneVerte = ZONES_BASE.APPROCHE;
+            if (rayonSaisi > 3) {
+                rayonZoneVerte = ZONES_BASE.APPROCHE * (rayonSaisi / 3);
+            }
+
+            const naviresANumeroter = tousLesNavires.filter(navire => {
+                if (!navire.mmsi && !navire.trackId) return false;
+                if (!estEnMouvement(navire)) return false;
+                
+                const distance = calculerDistance(
+                    coordsActuelles.lat, coordsActuelles.lon,
+                    navire.latitude, navire.longitude
+                );
+                
+                return distance <= rayonZoneVerte;
+            });
+
+            const naviresTries = naviresANumeroter.sort((a, b) => {
+                const distA = calculerDistance(coordsActuelles.lat, coordsActuelles.lon, a.latitude, a.longitude);
+                const distB = calculerDistance(coordsActuelles.lat, coordsActuelles.lon, b.latitude, b.longitude);
+                return distB - distA;
+            });
+
+            let compteurInitial = 0;
+            naviresTries.forEach(navire => {
+                const identifiant = (navire.trackId || navire.mmsi)?.toString();
+                if (identifiant && !naviresNumerotes.has(identifiant)) {
+                    const numeroAttribue = prochainNumero;
+                    naviresNumerotes.set(identifiant, {
+                        numero: numeroAttribue,
+                        dateAttribution: new Date().toISOString()
+                    });
+                    prochainNumero++;
+                    compteurInitial++;
+                }
+            });
+            
+            if (compteurInitial > 0) {
+                sauvegarderCompteur();
+                addLog('success', `✅ ${compteurInitial} navires numérotés au démarrage`);
+            }
+        }
+
+        function obtenirNumeroNavire(navire) {
+            const identifiant = (navire.trackId || navire.mmsi)?.toString();
+            if (!identifiant || !naviresNumerotes.has(identifiant)) return null;
+            return naviresNumerotes.get(identifiant).numero;
+        }
+
+        function nettoyageRGPD(naviresPresentsDansZoneVerte) {
+            const rayonSaisi = parseFloat(document.getElementById('rayon').value) || 3;
+            let rayonZoneVerte = ZONES_BASE.APPROCHE;
+            if (rayonSaisi > 3) {
+                rayonZoneVerte = ZONES_BASE.APPROCHE * (rayonSaisi / 3);
+            }
+
+            const identifiantsAGarder = new Set();
+            
+            naviresPresentsDansZoneVerte.forEach(navire => {
+                const identifiant = (navire.trackId || navire.mmsi)?.toString();
+                if (!identifiant) return;
+                
+                const distance = calculerDistance(
+                    coordsActuelles.lat, coordsActuelles.lon,
+                    navire.latitude, navire.longitude
+                );
+                
+                if (distance <= rayonZoneVerte) {
+                    identifiantsAGarder.add(identifiant);
+                }
+            });
+            
+            let supprimees = 0;
+            naviresNumerotes.forEach((data, identifiant) => {
+                if (!identifiantsAGarder.has(identifiant)) {
+                    naviresNumerotes.delete(identifiant);
+                    supprimees++;
+                }
+            });
+            
+            if (supprimees > 0) {
+                addLog('warning', `🗑️ RGPD: ${supprimees} navire(s) oublié(s)`);
+            }
+        }
+
+        // ===== RESTE DU CODE (identique mais avec addLog) =====
+        function creerIconeDirectionnelle(navire, analyse) {
+            const enMouvement = estEnMouvement(navire);
+            const course = parseFloat(navire.course) || 0;
+            const numeroNavire = enMouvement ? obtenirNumeroNavire(navire) : null;
+            
+            let couleur = analyse.couleur;
+            let taille = enMouvement ? 32 : 24;
+            let opacite = enMouvement ? 1 : 0.6;
+            
+            let iconeHtml;
+            
+            if (enMouvement && course !== null && course !== undefined) {
+                iconeHtml = `
+                    <div style="width: ${taille}px; height: ${taille}px; position: relative; transform: rotate(${course}deg);">
+                        <div style="width: 0; height: 0; border-left: ${taille/3}px solid transparent; border-right: ${taille/3}px solid transparent; border-bottom: ${taille}px solid ${couleur}; position: absolute; top: 0; left: 50%; transform: translateX(-50%); filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));"></div>
+                        <div style="position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%) rotate(-${course}deg); font-size: 12px; color: white; text-shadow: 1px 1px 2px rgba(0,0,0,0.8);">🚢</div>
+                    </div>
+                `;
+            } else {
+                iconeHtml = `
+                    <div style="background-color: ${couleur}; width: ${taille}px; height: ${taille}px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; font-size: 12px; opacity: ${opacite}; position: relative;">🚢</div>
+                `;
+            }
+
+            if (numeroNavire && enMouvement) {
+                iconeHtml += `
+                    <div style="position: absolute; top: -8px; right: -8px; background: #fff; color: #333; border: 2px solid ${couleur}; border-radius: 50%; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">#${numeroNavire}</div>
+                `;
+            }
+            
+            if (analyse.emoji) {
+                iconeHtml += `<span style="position: absolute; top: ${(numeroNavire && enMouvement) ? '-12px' : '-8px'}; left: -8px; font-size: 16px; z-index: 1000;">${analyse.emoji}</span>`;
+            }
+
+            return L.divIcon({
+                html: iconeHtml,
+                iconSize: [taille + 8, taille + 8],
+                iconAnchor: [taille/2 + 4, taille/2 + 4],
+                popupAnchor: [0, -(taille/2 + 4)],
+                className: 'navire-marker-directionnel'
+            });
+        }
+
+        function afficherStatut(type, message) {
+            const indicator = document.getElementById('statusIndicator');
+            const text = document.getElementById('statusText');
+            
+            indicator.style.display = 'block';
+            indicator.className = `status-indicator status-${type}`;
+            text.textContent = message;
+        }
+
+        function initMap() {
+            addLog('success', '🗺️ Initialisation carte Leaflet');
+            
+            map = L.map('map').setView([coordsActuelles.lat, coordsActuelles.lon], 12);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            mettreAJourBase();
+        }
+
+        function mettreAJourBase() {
+            if (baseMarker) {
+                map.removeLayer(baseMarker);
+            }
+            
+            cercles.forEach(cercle => map.removeLayer(cercle));
+            cercles = [];
+
+            const imageUrl = 'assets/1.png';
+            const baseIcon = L.icon({
+                iconUrl: imageUrl,
+                iconSize: [32, 32],
+                iconAnchor: [16, 16],
+                popupAnchor: [0, -16]
+            });
+            
+            const fallbackIcon = L.divIcon({
+                html: '🏭',
+                iconSize: [30, 30],
+                className: 'base-marker'
+            });
+            
+            baseMarker = L.marker([coordsActuelles.lat, coordsActuelles.lon], {icon: baseIcon})
+                .addTo(map)
+                .bindPopup('<b>🏭 Base de surveillance</b><br>trackship.bakabi.fr');
+            
+            baseMarker.on('error', function() {
+                baseMarker.setIcon(fallbackIcon);
+            });
+
+            const rayonSaisi = parseFloat(document.getElementById('rayon').value) || 5;
+            let rayons = {...ZONES_BASE};
+            
+            if (rayonSaisi > 3) {
+                const facteur = rayonSaisi / 3;
+                rayons.ALERTE = ZONES_BASE.ALERTE * facteur;
+                rayons.VIGILANCE = ZONES_BASE.VIGILANCE * facteur;
+                rayons.APPROCHE = ZONES_BASE.APPROCHE * facteur;
+            }
+
+            const cercleAlerte = L.circle([coordsActuelles.lat, coordsActuelles.lon], {
+                color: '#dc3545',
+                fillColor: '#dc3545',
+                fillOpacity: 0.2,
+                radius: rayons.ALERTE,
+                weight: 3
+            }).addTo(map).bindPopup(`Zone d'alerte (${Math.round(rayons.ALERTE/1000*10)/10}km)`);
+            cercles.push(cercleAlerte);
+
+            const cercleVigilance = L.circle([coordsActuelles.lat, coordsActuelles.lon], {
+                color: '#fd7e14',
+                fillColor: '#fd7e14',
+                fillOpacity: 0.15,
+                radius: rayons.VIGILANCE,
+                weight: 2
+            }).addTo(map).bindPopup(`Zone de vigilance (${Math.round(rayons.VIGILANCE/1000*10)/10}km)`);
+            cercles.push(cercleVigilance);
+
+            const cercleApproche = L.circle([coordsActuelles.lat, coordsActuelles.lon], {
+                color: '#28a745',
+                fillColor: '#28a745',
+                fillOpacity: 0.1,
+                radius: rayons.APPROCHE,
+                weight: 2,
+                dashArray: '5, 5'
+            }).addTo(map).bindPopup(`Zone d'approche (${Math.round(rayons.APPROCHE/1000*10)/10}km)`);
+            cercles.push(cercleApproche);
+
+            if (rayonSaisi > 3) {
+                const cercleSurveillance = L.circle([coordsActuelles.lat, coordsActuelles.lon], {
+                    color: '#6c757d',
+                    fillColor: 'transparent',
+                    fillOpacity: 0,
+                    radius: rayonSaisi * 1000,
+                    weight: 1,
+                    dashArray: '10, 10'
+                }).addTo(map).bindPopup(`Zone de surveillance (${rayonSaisi}km)`);
+                cercles.push(cercleSurveillance);
+            }
+        }
+
+        function calculerDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        function analyserNavire(navire) {
+            const distance = calculerDistance(
+                coordsActuelles.lat, coordsActuelles.lon,
+                navire.latitude, navire.longitude
+            );
+
+            const rayonSaisi = parseFloat(document.getElementById('rayon').value) || 5;
+            let rayons = {...ZONES_BASE};
+            
+            if (rayonSaisi > 3) {
+                const facteur = rayonSaisi / 3;
+                rayons.ALERTE = ZONES_BASE.ALERTE * facteur;
+                rayons.VIGILANCE = ZONES_BASE.VIGILANCE * facteur;
+                rayons.APPROCHE = ZONES_BASE.APPROCHE * facteur;
+            }
+
+            let statut = 'approche';
+            let couleur = '#28a745';
+            let emoji = '';
+            let classeCSS = 'navire-normal';
+            let classeDistance = 'distance-normal';
+
+            if (distance <= rayons.ALERTE) {
+                statut = 'alerte';
+                couleur = '#dc3545';
+                emoji = '🚨';
+                classeCSS = 'navire-alerte';
+                classeDistance = 'distance-alerte';
+            } else if (distance <= rayons.VIGILANCE) {
+                statut = 'vigilance';
+                couleur = '#fd7e14';
+                emoji = '⚠️';
+                classeCSS = 'navire-vigilance';
+                classeDistance = 'distance-vigilance';
+            }
+
+            return {
+                distance: Math.round(distance),
+                statut,
+                couleur,
+                emoji,
+                classeCSS,
+                classeDistance
+            };
+        }
+
+        function gererTrackingZoneRouge() {
+            const naviresAlerteEnMouvement = navires.filter(navire => {
+                const analyse = analyserNavire(navire);
+                return analyse.statut === 'alerte' && estEnMouvement(navire) && (navire.mmsi || navire.trackId);
+            });
+
+            const anciennesClefs = new Set(naviresTrackes.keys());
+            const nouvellesClefs = new Set();
+
+            naviresAlerteEnMouvement.forEach(navire => {
+                const identifiant = (navire.trackId || navire.mmsi)?.toString();
+                nouvellesClefs.add(identifiant);
+                
+                if (!naviresTrackes.has(identifiant)) {
+                    naviresTrackes.set(identifiant, {
+                        navire: navire,
+                        debutTracking: Date.now(),
+                        dernierePosition: {lat: navire.latitude, lon: navire.longitude},
+                        historique: []
+                    });
+                    addLog('warning', `🎯 Tracking démarré: ${navire.shipName} (${identifiant})`);
+                } else {
+                    const tracking = naviresTrackes.get(identifiant);
+                    tracking.navire = navire;
+                    tracking.historique.push({
+                        timestamp: Date.now(),
+                        lat: navire.latitude,
+                        lon: navire.longitude,
+                        speed: navire.speed,
+                        course: navire.course
+                    });
+                    tracking.dernierePosition = {lat: navire.latitude, lon: navire.longitude};
+                }
+            });
+
+            anciennesClefs.forEach(identifiant => {
+                if (!nouvellesClefs.has(identifiant)) {
+                    const tracking = naviresTrackes.get(identifiant);
+                    addLog('success', `⏹️ Tracking terminé: ${tracking.navire.shipName}`);
+                    naviresTrackes.delete(identifiant);
+                }
+            });
+
+            const nouveauMode = naviresTrackes.size > 0 ? 'alerte' : 'normal';
+            if (modeActualisation !== nouveauMode) {
+                modeActualisation = nouveauMode;
+                const nouveauTemps = modeActualisation === 'alerte' ? REFRESH_ALERTE : REFRESH_NORMAL;
+                tempsRestant = nouveauTemps;
+                
+                document.getElementById('modeActualisation').textContent = 
+                    `Mode: ${modeActualisation === 'alerte' ? 'ALERTE (2s)' : 'Normal (10s)'}`;
+                
+                addLog('warning', `🔄 Mode: ${modeActualisation.toUpperCase()} (${nouveauTemps}s)`);
+            }
+        }
+
+        function afficherPanneauAttentionSidebar(naviresVigilance) {
+            const panneauElement = document.getElementById('panneauAttentionSidebar');
+            const contenuElement = document.getElementById('contenuPanneauAttention');
+
+            const naviresEnMouvementVigilance = naviresVigilance.filter(navire => estEnMouvement(navire));
+
+            if (naviresEnMouvementVigilance.length === 0) {
+                panneauElement.style.display = 'none';
+                return;
+            }
+            
+            panneauElement.style.display = 'block';
+            
+            let contenuPanneau = '';
+            
+            naviresEnMouvementVigilance.forEach(navire => {
+                const analyse = analyserNavire(navire);
+                const cap = navire.course ? `${Math.round(navire.course)}°` : 'N/A';
+                const numeroNavire = obtenirNumeroNavire(navire);
+                const numeroText = numeroNavire ? `#${numeroNavire}` : '';
+                
+                contenuPanneau += `
+                    <div class="navire-panneau-sidebar">
+                        <div style="font-size: 14px; margin-bottom: 5px;">
+                            <strong>"${navire.shipName || 'Inconnu'}" ${numeroText}</strong> 🔄
+                        </div>
+                        <div style="font-size: 12px; opacity: 0.9; display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+                            <span>Distance: <strong>${analyse.distance}m</strong></span>
+                            <span>Vitesse: <strong>${navire.speed || 'N/A'} kn</strong></span>
+                            <span>Cap: <strong>${cap}</strong></span>
+                            <span>Longueur: <strong>${navire.length || 'N/A'} m</strong></span>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            contenuElement.innerHTML = contenuPanneau;
+        }
+
+        function declencherAlerteRouge(navire) {
+            const ancienneBanniere = document.getElementById('banniereAlerte');
+            if (ancienneBanniere) {
+                ancienneBanniere.remove();
+            }
+
+            const analyse = analyserNavire(navire);
+            const cap = navire.course ? `${Math.round(navire.course)}°` : 'N/A';
+            const numeroNavire = obtenirNumeroNavire(navire);
+            const numeroText = numeroNavire ? `#${numeroNavire} ` : '';
+            
+            const banniere = document.createElement('div');
+            banniere.id = 'banniereAlerte';
+            banniere.className = 'banniere-alerte';
+            banniere.innerHTML = `
+                🚨 ALERTE ZONE 1KM 🚨 - Navire ${numeroText}"${navire.shipName || 'Inconnu'}" en mouvement ! 
+                Distance: ${analyse.distance}m - Vitesse: ${navire.speed || 'N/A'} kn - Cap: ${cap}
+            `;
+            
+            document.body.insertBefore(banniere, document.body.firstChild);
+            
+            addLog('error', `🚨 ALERTE: ${navire.shipName} à ${analyse.distance}m`);
+            
+            setTimeout(() => {
+                if (document.getElementById('banniereAlerte')) {
+                    banniere.remove();
+                }
+            }, 10000);
+
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.setValueAtTime(800, audioContext.currentTime);
+                gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                
+                oscillator.start();
+                oscillator.stop(audioContext.currentTime + 0.5);
+            } catch (e) {
+                console.log('🔇 Notification sonore non disponible');
+            }
+        }
+
+        function filtrerNavires(navires) {
+            const filtre = document.getElementById('filtreNavires').value;
+            
+            switch (filtre) {
+                case 'mouvement':
+                    return navires.filter(navire => estEnMouvement(navire));
+                case 'arret':
+                    return navires.filter(navire => !estEnMouvement(navire));
+                case 'tous':
+                default:
+                    return navires;
+            }
+        }
+
+        function mettreAJourMarqueurs() {
+            markers.forEach(marker => map.removeLayer(marker));
+            markers = [];
+
+            const naviresAfficher = filtrerNavires(navires);
+
+            naviresAfficher.forEach(navire => {
+                const analyse = analyserNavire(navire);
+                const enMouvement = estEnMouvement(navire);
+                const numeroNavire = obtenirNumeroNavire(navire);
+                
+                const iconeNavire = creerIconeDirectionnelle(navire, analyse);
+
+                const statutTexte = enMouvement ? 'EN MOUVEMENT' : 'À L\'ARRÊT';
+                const nomNavire = navire.shipName || 'Navire inconnu';
+                const vitesse = navire.speed || 'N/A';
+                const longueur = navire.length || 'N/A';
+                const identifiant = navire.trackId || navire.mmsi || 'N/A';
+                const typeNavire = navire.shipType || 'N/A';
+                const cap = navire.course ? Math.round(navire.course) + '°' : 'N/A';
+                const numeroText = numeroNavire && enMouvement ? '#' + numeroNavire : '';
+                
+                const popupContent = `<div style="min-width: 200px;"><h4 style="margin: 0 0 10px 0; color: ${analyse.couleur};">${numeroText}${numeroText ? ' - ' : ''}🚢 ${nomNavire} ${analyse.emoji}</h4><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 12px;"><div><strong>Vitesse:</strong> ${vitesse} kn</div><div><strong>Cap:</strong> ${cap}</div><div><strong>Longueur:</strong> ${longueur} m</div><div><strong>ID:</strong> ${identifiant}</div><div><strong>Type:</strong> ${typeNavire}</div><div><strong>Distance:</strong> ${analyse.distance}m</div><div><strong>Statut:</strong> <span style="color: ${analyse.couleur}; font-weight: bold;">${statutTexte}</span></div></div><div style="margin-top: 8px; font-size: 11px; color: #666;">📍 ${navire.latitude.toFixed(6)}, ${navire.longitude.toFixed(6)}</div></div>`;
+
+                const marker = L.marker([navire.latitude, navire.longitude], {icon: iconeNavire})
+                    .addTo(map)
+                    .bindPopup(popupContent);
+                
+                markers.push(marker);
+            });
+        }
+
+        function mettreAJourListeNavires() {
+            const listeElement = document.getElementById('listeNavires');
+            const naviresAfficher = filtrerNavires(navires);
+            
+            if (naviresAfficher.length === 0) {
+                const filtre = document.getElementById('filtreNavires').value;
+                let message = 'Aucun navire détecté dans la zone';
+                if (filtre === 'mouvement') {
+                    message = 'Aucun navire en mouvement détecté';
+                } else if (filtre === 'arret') {
+                    message = 'Aucun navire à l\'arrêt détecté';
+                }
+                listeElement.innerHTML = `<div class="loading">${message}</div>`;
+                return;
+            }
+
+            const naviresTries = [...naviresAfficher].sort((a, b) => {
+                const distA = calculerDistance(coordsActuelles.lat, coordsActuelles.lon, a.latitude, a.longitude);
+                const distB = calculerDistance(coordsActuelles.lat, coordsActuelles.lon, b.latitude, b.longitude);
+                return distA - distB;
+            });
+
+            const htmlNavires = naviresTries.map(navire => {
+                const analyse = analyserNavire(navire);
+                const enMouvement = estEnMouvement(navire);
+                const estTracke = naviresTrackes.has((navire.trackId || navire.mmsi)?.toString());
+                const cap = navire.course ? `${Math.round(navire.course)}°` : 'N/A';
+                const numeroNavire = obtenirNumeroNavire(navire);
+                const numeroText = numeroNavire && enMouvement ? `#${numeroNavire}` : '';
+                
+                // Afficher TOUTES les données brutes du navire
+                const donneesCompletes = `
+                    trackId: ${navire.trackId || 'N/A'} | 
+                    name: ${navire.name || 'N/A'} | 
+                    speed: ${navire.speed} | 
+                    course: ${navire.course} | 
+                    length: ${navire.length || 'N/A'} | 
+                    width: ${navire.width || 'N/A'} | 
+                    moving: ${navire.moving} | 
+                    status: ${navire.status}
+                `;
+                
+                return `
+                    <div class="navire-item ${analyse.classeCSS}" onclick="centrerSurNavire(${navire.latitude}, ${navire.longitude})">
+                        <div class="navire-header">
+                            <span class="navire-nom">
+                                🚢 ${numeroText} ${navire.shipName || 'Navire inconnu'} ${analyse.emoji}
+                                ${enMouvement ? '🔄' : '⏸️'}
+                                ${estTracke ? '🎯' : ''}
+                            </span>
+                            <span class="navire-distance ${analyse.classeDistance}">
+                                ${analyse.distance}m
+                            </span>
+                        </div>
+                        <div class="navire-details">
+                            <div class="navire-detail">
+                                <span>Numéro:</span>
+                                <strong>${numeroNavire ? `#${numeroNavire}` : 'Non attribué'}</strong>
+                            </div>
+                            <div class="navire-detail">
+                                <span>Vitesse:</span>
+                                <strong>${navire.speed || 'N/A'} kn</strong>
+                            </div>
+                            <div class="navire-detail">
+                                <span>Cap:</span>
+                                <strong>${cap}</strong>
+                            </div>
+                            <div class="navire-detail">
+                                <span>Longueur:</span>
+                                <strong>${navire.length || 'N/A'} m</strong>
+                            </div>
+                            <div class="navire-detail">
+                                <span>ID:</span>
+                                <strong>${navire.trackId || navire.mmsi || 'N/A'}</strong>
+                            </div>
+                            <div class="navire-detail">
+                                <span>Statut:</span>
+                                <strong>${enMouvement ? 'En mouvement' : 'À l\'arrêt'}</strong>
+                            </div>
+                        </div>
+                        <div class="navire-details-full">
+                            📋 ${donneesCompletes}
+                        </div>
+                        ${estTracke ? '<div style="margin-top: 8px; padding: 4px 8px; background: #dc3545; color: white; border-radius: 4px; font-size: 11px; text-align: center;">🎯 SUIVI TEMPS RÉEL</div>' : ''}
+                    </div>
+                `;
+            }).join('');
+
+            listeElement.innerHTML = htmlNavires;
+        }
+
+        function centrerSurNavire(lat, lon) {
+            map.setView([lat, lon], 15);
+        }
+
+        function mettreAJourStatistiques() {
+            const naviresAfficher = filtrerNavires(navires);
+            let approche = 0, vigilance = 0, alerte = 0;
+            
+            naviresAfficher.forEach(navire => {
+                const analyse = analyserNavire(navire);
+                switch(analyse.statut) {
+                    case 'approche': approche++; break;
+                    case 'vigilance': vigilance++; break;
+                    case 'alerte': alerte++; break;
+                }
+            });
+
+            document.getElementById('totalNavires').textContent = naviresAfficher.length;
+            document.getElementById('naviresApproche').textContent = approche;
+            document.getElementById('naviresVigilance').textContent = vigilance;
+            document.getElementById('naviresAlerte').textContent = alerte;
+            document.getElementById('naviresTrackes').textContent = naviresTrackes.size;
+            document.getElementById('naviresNumerotes').textContent = naviresNumerotes.size;
+            document.getElementById('derniereMaj').textContent = new Date().toLocaleTimeString('fr-FR');
+        }
+
+        function gererAlertes() {
+            const naviresAfficher = filtrerNavires(navires);
+            
+            const naviresZoneAlerte = naviresAfficher.filter(navire => {
+                const analyse = analyserNavire(navire);
+                return analyse.statut === 'alerte';
+            });
+            
+            const naviresZoneVigilance = naviresAfficher.filter(navire => {
+                const analyse = analyserNavire(navire);
+                return analyse.statut === 'vigilance' || analyse.statut === 'alerte';
+            });
+            
+            const naviresAlerteMouvement = naviresZoneAlerte.filter(navire => estEnMouvement(navire));
+            
+            afficherPanneauAttentionSidebar(naviresZoneVigilance);
+            
+            if (naviresAlerteMouvement.length > 0) {
+                naviresAlerteMouvement.forEach(navire => {
+                    const identifiant = (navire.trackId || navire.mmsi)?.toString();
+                    if (!naviresEnAlerte.has(identifiant)) {
+                        declencherAlerteRouge(navire);
+                        naviresEnAlerte.add(identifiant);
+                    }
+                });
+            }
+            
+            const identifiantsActuels = new Set(naviresAlerteMouvement.map(n => (n.trackId || n.mmsi)?.toString()));
+            naviresEnAlerte.forEach(identifiant => {
+                if (!identifiantsActuels.has(identifiant)) {
+                    naviresEnAlerte.delete(identifiant);
+                }
+            });
+        }
+
+        async function recupererNavires(modeCible = false) {
+            addLog('success', '🔄 Appel API EuRIS...', {modeCible, rayon: document.getElementById('rayon').value});
+            
+            const token = document.getElementById('token').value;
+            const rayon = parseFloat(document.getElementById('rayon').value);
+
+            if (!token) {
+                throw new Error('Token API requis');
+            }
+
+            const lat = BASE_COORDS.lat;
+            const lon = BASE_COORDS.lon;
+
+            const kmToDegrees = rayon / 111;
+            const minLat = lat - kmToDegrees;
+            const maxLat = lat + kmToDegrees;
+            const minLon = lon - (kmToDegrees / Math.cos(lat * Math.PI / 180));
+            const maxLon = lon + (kmToDegrees / Math.cos(lat * Math.PI / 180));
+
+            const params = new URLSearchParams({
+                minLat: minLat.toFixed(6),
+                maxLat: maxLat.toFixed(6),
+                minLon: minLon.toFixed(6),
+                maxLon: maxLon.toFixed(6),
+                pageSize: modeCible && naviresTrackes.size > 0 ? '20' : '100'
+            });
+
+            const url = `api/euris-proxy.php?${params.toString()}`;
+            
+            const response = await fetch(url, {
+                method: 'GET',
+                headers: {
+                    'Authorization': `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                }
+            });
+            
+            addLog('success', `📡 Réponse API: HTTP ${response.status}`);
+            
+            if (!response.ok) {
+                let errorMessage = `Erreur HTTP ${response.status}`;
+                let errorDetails = null;
+                
+                try {
+                    const errorData = await response.json();
+                    errorMessage = errorData.error || errorMessage;
+                    errorDetails = errorData;
+                    addLog('error', `❌ Erreur API: ${errorMessage}`, errorDetails);
+                } catch (e) {
+                    const errorText = await response.text();
+                    errorDetails = errorText;
+                    addLog('error', `❌ Erreur API (texte): ${errorText}`);
+                }
+                
+                const error = new Error(errorMessage);
+                error.details = errorDetails;
+                error.status = response.status;
+                throw error;
+            }
+
+            const data = await response.json();
+            
+            // 🔥 LOG COMPLET DE LA RÉPONSE API
+            addLog('success', `✅ Réponse API complète reçue`, {
+                metadata: data._metadata,
+                nombreTracks: data.tracks?.length || 0,
+                premiersNavires: data.tracks?.slice(0, 3) // 3 premiers pour preview
+            });
+            
+            let naviresData = [];
+            if (data.tracks && Array.isArray(data.tracks)) {
+                naviresData = data.tracks;
+                
+                // 🔥 LOG DÉTAILLÉ DE CHAQUE NAVIRE
+                naviresData.forEach((navire, index) => {
+                    addLog('success', `🚢 Navire ${index + 1}/${naviresData.length}: "${navire.shipName || navire.name}"`, {
+                        trackId: navire.trackId,
+                        mmsi: navire.mmsi,
+                        position: `${navire.latitude}, ${navire.longitude}`,
+                        speed: navire.speed,
+                        course: navire.course,
+                        length: navire.length,
+                        width: navire.width,
+                        moving: navire.moving,
+                        status: navire.status,
+                        _original: navire._original
+                    });
+                });
+            } else {
+                addLog('warning', '⚠️ Aucun tableau de navires dans la réponse');
+            }
+
+            const naviresFiltrés = naviresData.filter(navire => {
+                if (!navire || typeof navire.latitude !== 'number' || typeof navire.longitude !== 'number') {
+                    addLog('warning', '⚠️ Navire sans coordonnées valides', navire);
+                    return false;
+                }
+                
+                const distance = calculerDistance(lat, lon, navire.latitude, navire.longitude);
+                return distance <= (rayon * 1000);
+            });
+
+            addLog('success', `✅ ${naviresFiltrés.length} navires après filtrage`);
+            return naviresFiltrés;
+        }
+
+        async function mettreAJourDonnees() {
+            try {
+                afficherStatut('connecting', 'Connexion à l\'API ...');
+                
+                const modeCible = modeActualisation === 'alerte';
+                const tousLesNavires = await recupererNavires(modeCible);
+                
+                navires = tousLesNavires;
+
+                if (naviresNumerotes.size === 0) {
+                    numerotationInitiale(navires);
+                } else {
+                    navires.forEach(navire => {
+                        if (estEnMouvement(navire)) {
+                            attribuerNumero(navire);
+                        }
+                    });
+                    nettoyageRGPD(navires);
+                }
+                
+                mettreAJourBase();
+                map.setView([coordsActuelles.lat, coordsActuelles.lon], map.getZoom());
+                
+                gererTrackingZoneRouge();
+                mettreAJourMarqueurs();
+                mettreAJourListeNavires();
+                mettreAJourStatistiques();
+                gererAlertes();
+                
+                const naviresAfficher = filtrerNavires(navires);
+                let statusMessage = `${naviresAfficher.length} navires surveillés`;
+                if (naviresTrackes.size > 0) {
+                    statusMessage += ` (${naviresTrackes.size} trackés)`;
+                }
+                if (naviresNumerotes.size > 0) {
+                    statusMessage += ` - ${naviresNumerotes.size} numérotés`;
+                }
+                
+                if (naviresAfficher.length > 0) {
+                    afficherStatut('connected', statusMessage);
+                } else {
+                    afficherStatut('connected', 'Aucun navire dans la zone');
+                }
+                
+            } catch (error) {
+                addLog('error', `❌ Erreur mise à jour: ${error.message}`, error);
+                afficherStatut('error', 'Erreur de connexion');
+            }
+        }
+
+        function demarrerCompteur() {
+            const compteurElement = document.getElementById('compteurRefresh');
+            const tempsElement = document.getElementById('tempsRestant');
+            
+            compteurElement.style.display = 'block';
+            
+            intervalleCompteur = setInterval(() => {
+                tempsElement.textContent = tempsRestant;
+                tempsRestant--;
+                
+                if (tempsRestant < 0) {
+                    const delaiActuel = modeActualisation === 'alerte' ? REFRESH_ALERTE : REFRESH_NORMAL;
+                    tempsRestant = delaiActuel;
+                    mettreAJourDonnees();
+                }
+            }, 1000);
+        }
+
+        function arreterSurveillance() {
+            addLog('warning', '⏹️ Arrêt surveillance');
+            
+            surveillanceActive = false;
+            
+            if (intervalleRefresh) {
+                clearInterval(intervalleRefresh);
+            }
+            if (intervalleCompteur) {
+                clearInterval(intervalleCompteur);
+            }
+            
+            document.getElementById('compteurRefresh').style.display = 'none';
+            document.getElementById('panneauAttentionSidebar').style.display = 'none';
+            
+            const btn = document.getElementById('btnSurveillance');
+            btn.textContent = '🔍 Démarrer la surveillance';
+            btn.disabled = false;
+            
+            document.getElementById('statusIndicator').style.display = 'none';
+            
+            naviresEnAlerte.clear();
+            naviresTrackes.clear();
+            modeActualisation = 'normal';
+            
+            const banniere = document.getElementById('banniereAlerte');
+            if (banniere) banniere.remove();
+            
+            document.getElementById('listeNavires').innerHTML = '<div class="loading">Cliquez sur "Démarrer la surveillance" pour commencer...</div>';
+        }
+
+        async function demarrerSurveillance() {
+            const btn = document.getElementById('btnSurveillance');
+            
+            if (surveillanceActive) {
+                arreterSurveillance();
+                return;
+            }
+            
+            const token = document.getElementById('token').value.trim();
+            if (!token) {
+                alert('Veuillez saisir votre token d\'accès');
+                return;
+            }
+            
+            const rayon = parseFloat(document.getElementById('rayon').value);
+            if (isNaN(rayon) || rayon < 1) {
+                alert('Rayon minimum: 1 km');
+                return;
+            }
+            
+            try {
+                addLog('success', '🚀 Démarrage surveillance');
+                
+                btn.textContent = '⏹️ Arrêter la surveillance';
+                btn.disabled = true;
+                
+                await mettreAJourDonnees();
+                
+                surveillanceActive = true;
+                btn.disabled = false;
+                
+                tempsRestant = modeActualisation === 'alerte' ? REFRESH_ALERTE : REFRESH_NORMAL;
+                demarrerCompteur();
+                
+            } catch (error) {
+                addLog('error', `❌ Erreur démarrage: ${error.message}`, error);
+                
+                btn.textContent = '🔍 Démarrer la surveillance';
+                btn.disabled = false;
+                
+                let messageErreur = error.message;
+                if (error.status === 401) {
+                    messageErreur = 'Token invalide. Vérifiez votre token d\'accès.';
+                } else if (error.status === 403) {
+                    messageErreur = 'Accès refusé. Vérifiez les permissions de votre token.';
+                }
+                
+                alert('Erreur lors du démarrage de la surveillance:\n' + messageErreur);
+            }
+        }
+
+        // Initialisation
+        document.addEventListener('DOMContentLoaded', function() {
+            addLog('success', '🌟 Application TrackShip initialisée');
+            addLog('success', '📊 Dashboard de logs activé - Cliquez sur "Logs API" pour voir les détails');
+            
+            initialiserNumerotation();
+            initMap();
+            
+            window.addEventListener('beforeunload', function() {
+                if (surveillanceActive) {
+                    arreterSurveillance();
+                }
+                sauvegarderCompteur();
+            });
+            
+            addLog('success', '✅ Prêt à démarrer la surveillance');
+        });
+    </script>
+</body>
+</html>
