@@ -143,8 +143,21 @@ if (json_last_error() !== JSON_ERROR_NONE) {
     ]));
 }
 
-$tracks = is_array($data) ? $data : [];
-logDebug("✅ Tracks reçus de l'API", ['count' => count($tracks)]);
+// 🔥 NOUVELLE API EuRIS: la réponse est un objet { items: [...] } au lieu d'un tableau direct
+if (is_array($data) && isset($data['items']) && is_array($data['items'])) {
+    $tracks = $data['items'];
+    logDebug("✅ Tracks reçus de l'API (format items)", ['count' => count($tracks)]);
+} elseif (is_array($data) && array_keys($data) === range(0, count($data) - 1)) {
+    // Fallback: ancien format (tableau direct)
+    $tracks = $data;
+    logDebug("✅ Tracks reçus de l'API (ancien format tableau)", ['count' => count($tracks)]);
+} else {
+    $tracks = [];
+    logDebug("⚠️ Format de réponse EuRIS inattendu", [
+        'type' => gettype($data),
+        'keys' => is_array($data) ? array_keys($data) : 'N/A'
+    ]);
+}
 
 // 🔥 LOG DES PREMIERS TRACKS BRUTS POUR DEBUG
 if (count($tracks) > 0) {
@@ -153,8 +166,20 @@ if (count($tracks) > 0) {
 
 // Normalisation des propriétés
 $tracksNormalisees = array_map(function($track) {
-    $lat = isset($track['lat']) ? floatval($track['lat']) : null;
-    $lon = isset($track['lon']) ? floatval($track['lon']) : null;
+    // 🔥 NOUVELLE API EuRIS: utilise 'latitude'/'longitude' au lieu de 'lat'/'lon'
+    $lat = null;
+    if (isset($track['latitude'])) {
+        $lat = floatval($track['latitude']);
+    } elseif (isset($track['lat'])) {
+        $lat = floatval($track['lat']);
+    }
+
+    $lon = null;
+    if (isset($track['longitude'])) {
+        $lon = floatval($track['longitude']);
+    } elseif (isset($track['lon'])) {
+        $lon = floatval($track['lon']);
+    }
     
     // trackID est l'identifiant unique
     $trackId = $track['trackID'] ?? null;

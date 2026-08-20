@@ -300,8 +300,8 @@
         <div class="controls">
             <div class="form-group">
                 <div>
-                    <label for="token">🔑 Token d'accès</label>
-                    <input type="text" id="token" placeholder="Votre token d'accès">
+                    <label for="adresseBase">📍 Adresse de la base (démo)</label>
+                    <input type="text" id="adresseBase" placeholder="Ex: 10 Rue de Rivoli, 75001 Paris" onkeydown="if(event.key==='Enter'){event.preventDefault();localiserAdresse();}">
                 </div>
                 <div>
                     <label for="rayon">📏 Rayon (km)</label>
@@ -315,7 +315,8 @@
                         <option value="arret">À l'arrêt uniquement</option>
                     </select>
                 </div>
-                <div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn" id="btnLocaliser" onclick="localiserAdresse()">📍 Localiser</button>
                     <button class="btn" id="btnSurveillance" onclick="demarrerSurveillance()">🔍 Démarrer la surveillance</button>
                 </div>
             </div>
@@ -508,7 +509,10 @@
             addLog('success', '🗑️ Logs effacés');
         }
 
-        // Configuration de la base de surveillance - VERROUILLÉE CÔTÉ BACKEND
+        // Token EuRIS codé en dur pour les démos client (plus de saisie manuelle)
+        const EURIS_TOKEN = "eyJhbGciOiJSUzI1NiIsImtpZCI6IjdBMEZGQTU5QkZFM0Y1MDk4MzhEMUQyNjAyRjdBMkNBRUU4OUQyQ0EiLCJ0eXAiOiJKV1QifQ.eyJqdGkiOiIwY2Q5NDA5Ny1jM2I0LTQ5ZTQtODliOC02NTUwZDlhYTZjNjUiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJiYWthcmkwNkBsaXZlLmZyIiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiUGVyc29uYWxBY2Nlc3NUb2tlblJvbGUiLCJleHAiOjE4MTg3MTI4MDAsImlzcyI6Imh0dHBzOi8vd3d3LmV1cmlzcG9ydGFsLmV1IiwiYXVkIjoiUGVyc29uYWxBY2Nlc3NUb2tlbiJ9.ma7do1SlsYvT4SQykNkFEk_-LoFP3TLOUBNZ8tsGXq1mPRmrblLUPeAoCf2a99VFYSE36OvXSC5ubY7CB8zJF0SsZpqLl_gYxvbRAPmZpdWm0mhxzTwxf9IVqV4IHm7cVZMOKqGYHXKSkwK36w9Ka6-A_-XhVn6g30kWnPmOjXT03aTlmxbu245nWJhoND8hjbeq5DhAbL9wsI-KwRBsu6GBp4YzVaBrjY_uRJOOcDAjCQFjqs8Us_s9n4LEERuVLqL1XrbJLo2PdMI8PdPKs7_WFa6_dXwVf9wR70EPH4-k9Jee0QD4nti3XOwb-wL4XCjBgGnrRQ8BgohXsavpeA";
+
+        // Position de la base de surveillance - modifiable via le champ "Adresse" pour les démos
         const BASE_COORDS = {
             lat: 48.853229,
             lon: 2.225328
@@ -871,6 +875,67 @@
                     dashArray: '10, 10'
                 }).addTo(map).bindPopup(`Zone de surveillance (${rayonSaisi}km)`);
                 cercles.push(cercleSurveillance);
+            }
+        }
+
+        async function localiserAdresse() {
+            const input = document.getElementById('adresseBase');
+            const adresse = input.value.trim();
+
+            if (!adresse) {
+                alert('Veuillez saisir une adresse à localiser');
+                return;
+            }
+
+            const btn = document.getElementById('btnLocaliser');
+            const texteOriginal = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = '⏳ Recherche...';
+
+            try {
+                addLog('success', `📍 Recherche de l'adresse: "${adresse}"`);
+
+                const url = `api/geocode-proxy.php?q=${encodeURIComponent(adresse)}`;
+                const response = await fetch(url, {
+                    headers: { 'Accept': 'application/json' }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Erreur du service de géocodage (HTTP ${response.status})`);
+                }
+
+                const resultats = await response.json();
+
+                if (!resultats || resultats.length === 0) {
+                    throw new Error('Adresse introuvable, essayez une formulation plus précise');
+                }
+
+                const { lat, lon, display_name } = resultats[0];
+
+                BASE_COORDS.lat = parseFloat(lat);
+                BASE_COORDS.lon = parseFloat(lon);
+                coordsActuelles = {...BASE_COORDS};
+
+                addLog('success', `✅ Base déplacée: ${display_name}`, { lat: BASE_COORDS.lat, lon: BASE_COORDS.lon });
+
+                mettreAJourBase();
+                map.setView([coordsActuelles.lat, coordsActuelles.lon], 12);
+
+                // Reset des compteurs: on change de zone, les navires précédents ne sont plus pertinents
+                naviresNumerotes.clear();
+                naviresTrackes.clear();
+                naviresEnAlerte.clear();
+
+                if (surveillanceActive) {
+                    await mettreAJourDonnees();
+                }
+
+            } catch (error) {
+                addLog('error', `❌ Géocodage échoué: ${error.message}`, error);
+                alert('Impossible de localiser cette adresse:\n' + error.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = texteOriginal;
             }
         }
 
@@ -1274,15 +1339,10 @@
         async function recupererNavires(modeCible = false) {
             addLog('success', '🔄 Appel API EuRIS...', {modeCible, rayon: document.getElementById('rayon').value});
             
-            const token = document.getElementById('token').value;
             const rayon = parseFloat(document.getElementById('rayon').value);
 
-            if (!token) {
-                throw new Error('Token API requis');
-            }
-
-            const lat = BASE_COORDS.lat;
-            const lon = BASE_COORDS.lon;
+            const lat = coordsActuelles.lat;
+            const lon = coordsActuelles.lon;
 
             const kmToDegrees = rayon / 111;
             const minLat = lat - kmToDegrees;
@@ -1303,7 +1363,7 @@
             const response = await fetch(url, {
                 method: 'GET',
                 headers: {
-                    'Authorization': `Bearer ${token}`,
+                    'Authorization': `Bearer ${EURIS_TOKEN}`,
                     'Content-Type': 'application/json',
                     'Accept': 'application/json'
                 }
@@ -1482,12 +1542,6 @@
             
             if (surveillanceActive) {
                 arreterSurveillance();
-                return;
-            }
-            
-            const token = document.getElementById('token').value.trim();
-            if (!token) {
-                alert('Veuillez saisir votre token d\'accès');
                 return;
             }
             
